@@ -628,7 +628,7 @@ InterpreterSelectQuery::InterpreterSelectQuery(
 
     /// Check support for FINAL for parallel replicas
     bool is_query_with_final = isQueryWithFinal(query_info);
-    if (is_query_with_final && context->canUseTaskBasedParallelReplicas())
+    if (is_query_with_final && context->canUseTaskBasedParallelReplicas(options.is_part_of_insert_select))
     {
         if (settings[Setting::allow_experimental_parallel_reading_from_replicas] == 1)
         {
@@ -641,16 +641,16 @@ InterpreterSelectQuery::InterpreterSelectQuery(
         }
     }
 
-    if (settings[Setting::allow_experimental_parallel_reading_from_replicas] == 1
-        && settings[Setting::parallel_replicas_mode] == ParallelReplicasMode::READ_TASKS
-        && settings[Setting::automatic_parallel_replicas_mode] != 0 && !options.is_part_of_insert_select)
-    {
-        LOG_DEBUG(
-            log,
-            "Setting 'allow_experimental_parallel_reading_from_replicas' is enabled but 'automatic_parallel_replicas_mode' is enabled."
-            "To enforce use of parallel replicas please disable 'automatic_parallel_replicas_mode'.");
-        context->setSetting("allow_experimental_parallel_reading_from_replicas", Field(0));
-    }
+    // if (settings[Setting::allow_experimental_parallel_reading_from_replicas] == 1
+    //     && settings[Setting::parallel_replicas_mode] == ParallelReplicasMode::READ_TASKS
+    //     && settings[Setting::automatic_parallel_replicas_mode] != 0 && !options.is_part_of_insert_select)
+    // {
+    //     LOG_DEBUG(
+    //         log,
+    //         "Setting 'allow_experimental_parallel_reading_from_replicas' is enabled but 'automatic_parallel_replicas_mode' is enabled."
+    //         "To enforce use of parallel replicas please disable 'automatic_parallel_replicas_mode'.");
+    //     context->setSetting("allow_experimental_parallel_reading_from_replicas", Field(0));
+    // }
 
     /// Check support for parallel replicas for non-replicated storage (plain MergeTree)
     bool is_plain_merge_tree = storage && storage->isMergeTree() && !storage->supportsReplication();
@@ -2636,9 +2636,11 @@ void InterpreterSelectQuery::executeFetchColumns(QueryProcessingStage::Enum proc
     auto & query = getSelectQuery();
     const Settings & settings = context->getSettingsRef();
     std::optional<UInt64> num_rows;
+    const bool parallel_replicas_enabled = context->getSettingsRef()[Setting::allow_experimental_parallel_reading_from_replicas] != 0
+        && context->getSettingsRef()[Setting::automatic_parallel_replicas_mode] == 0;
 
     /// Optimization for trivial query like SELECT count() FROM table.
-    if (processing_stage == QueryProcessingStage::FetchColumns && (num_rows = getTrivialCount(settings[Setting::allow_experimental_parallel_reading_from_replicas])))
+    if (processing_stage == QueryProcessingStage::FetchColumns && (num_rows = getTrivialCount(parallel_replicas_enabled)))
     {
         const auto & desc = query_analyzer->aggregates()[0];
         const auto & func = desc.function;

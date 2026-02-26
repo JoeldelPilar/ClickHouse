@@ -1785,7 +1785,7 @@ void Planner::buildPlanForQueryNode()
     collectSets(query_tree, *planner_context);
 
     const auto & settings = query_context->getSettingsRef();
-    if (query_context->canUseTaskBasedParallelReplicas())
+    if (query_context->canUseTaskBasedParallelReplicas(select_query_info.is_part_of_insert_select))
     {
         if (!settings[Setting::parallel_replicas_allow_in_with_subquery] && planner_context->getPreparedSets().hasSubqueries())
         {
@@ -1816,7 +1816,7 @@ void Planner::buildPlanForQueryNode()
         }
     }
 
-    if (query_context->canUseTaskBasedParallelReplicas())
+    if (query_context->canUseTaskBasedParallelReplicas(select_query_info.is_part_of_insert_select))
     {
         auto & query_node_typed = query_tree->as<QueryNode &>();
         const auto & table_expression_nodes = extractTableExpressions(query_node_typed.getJoinTree(), true, true);
@@ -1840,17 +1840,17 @@ void Planner::buildPlanForQueryNode()
         }
     }
 
-    if (settings[Setting::allow_experimental_parallel_reading_from_replicas] == 1
-        && settings[Setting::parallel_replicas_mode] == ParallelReplicasMode::READ_TASKS
-        && settings[Setting::automatic_parallel_replicas_mode] != 0 && !select_query_options.is_part_of_insert_select)
-    {
-        LOG_DEBUG(
-            log,
-            "Setting 'allow_experimental_parallel_reading_from_replicas' is enabled but 'automatic_parallel_replicas_mode' is enabled."
-            "To enforce use of parallel replicas please disable 'automatic_parallel_replicas_mode'.");
-        auto & mutable_context = planner_context->getMutableQueryContext();
-        mutable_context->setSetting("allow_experimental_parallel_reading_from_replicas", Field(0));
-    }
+    // if (settings[Setting::allow_experimental_parallel_reading_from_replicas] == 1
+    //     && settings[Setting::parallel_replicas_mode] == ParallelReplicasMode::READ_TASKS
+    //     && settings[Setting::automatic_parallel_replicas_mode] != 0 && !select_query_options.is_part_of_insert_select)
+    // {
+    //     LOG_DEBUG(
+    //         log,
+    //         "Setting 'allow_experimental_parallel_reading_from_replicas' is enabled but 'automatic_parallel_replicas_mode' is enabled."
+    //         "To enforce use of parallel replicas please disable 'automatic_parallel_replicas_mode'.");
+    //     auto & mutable_context = planner_context->getMutableQueryContext();
+    //     mutable_context->setSetting("allow_experimental_parallel_reading_from_replicas", Field(0));
+    // }
 
     if (!settings[Setting::parallel_replicas_custom_key].value.empty())
     {
